@@ -15,6 +15,9 @@ set(INCLUDE_LIST ${INCLUDE_LIST}
         ${PROJECT_PATH}/Pwm
         ${PROJECT_PATH}/Lcd
         ${PROJECT_PATH}/App
+        ${PROJECT_PATH}/Spi
+        ${PROJECT_PATH}/Uart
+        ${PROJECT_PATH}/Dma
 )
 
 if (USE_HAL)

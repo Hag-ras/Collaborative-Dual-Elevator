@@ -36,4 +36,16 @@ void Timer_DelayMsAsync(uint8 TimerId, uint32 DelayMs, TimerCallback Callback);
 void Timer_OcToggleInit(uint8 TimerId, uint8 Channel,
                         uint16 Prescaler, uint16 Period);
 
+/**
+ * @brief  Start a free-running periodic timer with interrupt callback.
+ *         Unlike Timer_DelayMsAsync, the timer keeps running and fires
+ *         the callback on every overflow.
+ * @param  TimerId      TIMER2 .. TIMER5
+ * @param  Prescaler    PSC value
+ * @param  AutoReload   ARR value
+ * @param  Callback     Function to call on each overflow
+ */
+void Timer_StartPeriodic(uint8 TimerId, uint16 Prescaler, uint16 AutoReload,
+                         TimerCallback Callback);
+
 #endif /* TIMER_H */

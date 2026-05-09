@@ -18,6 +18,7 @@ static uint32 Timer_BaseAddresses[NUM_OF_TIMERS] = {TIM2_BASE_ADDR, TIM3_BASE_AD
 static uint8 Timer_NvicIrq[NUM_OF_TIMERS] = {28, 29, 30, 50};
 
 static TimerCallback Timer_Callbacks[NUM_OF_TIMERS] = {0};
+static uint8 Timer_IsPeriodic[NUM_OF_TIMERS] = {0};
 
 static TimerType *Timer_GetPeripheral(uint8 TimerId) {
     return (TimerType *) Timer_BaseAddresses[TimerId - TIMER2];
@@ -145,13 +146,41 @@ static void Timer_HandleIrq(uint8 index) {
 
     if (READ_BIT(timer->SR, SR_UIF)) {
         timer->SR = 0; // Clear UIF
-        CLEAR_BIT(timer->DIER, DIER_UIE); // Disable further IRQs
-        CLEAR_BIT(timer->CR1, CR1_CEN); // Stop counter
+
+        if (!Timer_IsPeriodic[index]) {
+            CLEAR_BIT(timer->DIER, DIER_UIE); // Disable further IRQs
+            CLEAR_BIT(timer->CR1, CR1_CEN);   // Stop counter
+        }
+        /* Periodic timers: counter keeps running, IRQ stays enabled */
 
         if (Timer_Callbacks[index] != 0) {
             Timer_Callbacks[index]();
         }
     }
+}
+
+void Timer_StartPeriodic(uint8 TimerId, uint16 Prescaler, uint16 AutoReload,
+                         TimerCallback Callback) {
+    TimerType *timer = Timer_GetPeripheral(TimerId);
+    uint8 index  = TimerId - TIMER2;
+    uint8 irqNum = Timer_NvicIrq[index];
+
+    Timer_Callbacks[index]  = Callback;
+    Timer_IsPeriodic[index] = 1;
+
+    timer->CR1 = 0;
+    timer->PSC = Prescaler;
+    timer->ARR = AutoReload;
+    timer->CNT = 0;
+
+    SET_BIT(timer->EGR, EGR_UG);       // Load shadow registers
+    timer->SR = 0;                      // Clear UIF caused by UG
+
+    /* Do NOT set OPM — we want free-running */
+    SET_BIT(timer->DIER, DIER_UIE);    // Enable update interrupt
+    Nvic_EnableIrq(irqNum);
+
+    SET_BIT(timer->CR1, CR1_CEN);      // Start counting
 }
 
 void TIM2_IRQHandler(void) {
