@@ -36,13 +36,14 @@ void Spi_InitMaster(void) {
      * MSTR   = 1   (Master mode)
      * SSM    = 1   (Software slave management)
      * SSI    = 1   (Internal NSS high — prevents MODF)
-     * BR     = 011 (fPCLK/16 = 16MHz/16 = 1 MHz)
+     * BR     = 101 (fPCLK/64 = 16MHz/64 = 250 kHz)
+     *               Slower clock gives Slave ISR time to respond
      * CPOL=0, CPHA=0, DFF=0 (8-bit)
      */
     SPI1->CR1 = (1UL << SPI_CR1_MSTR)
               | (1UL << SPI_CR1_SSM)
               | (1UL << SPI_CR1_SSI)
-              | (3UL << SPI_CR1_BR0);   /* BR = 011 → /16 */
+              | (5UL << SPI_CR1_BR0);   /* BR = 101 → /64 */
 
     SPI1->CR2 = 0;
 
@@ -53,11 +54,20 @@ void Spi_InitMaster(void) {
     SET_BIT(SPI1->CR1, SPI_CR1_SPE);
 }
 
+/* Small delay (~5µs at 16MHz) to let Slave ISR execute */
+static void Spi_InterByteDelay(void) {
+    volatile uint8 d;
+    for (d = 0; d < 20; d++) { }
+}
+
 uint8 Spi_MasterExchange(const uint8 *txBuf, uint8 *rxBuf, uint8 len) {
     uint32 timeout;
 
     /* Assert CS (active low) */
     Gpio_WritePin(PIN_SPI_CS_PORT, PIN_SPI_CS_PIN, LOW);
+
+    /* Settling delay — let Slave NSS hardware detect selection */
+    Spi_InterByteDelay();
 
     for (uint8 i = 0; i < len; i++) {
         /* Wait for TXE */
@@ -81,6 +91,9 @@ uint8 Spi_MasterExchange(const uint8 *txBuf, uint8 *rxBuf, uint8 len) {
         }
 
         rxBuf[i] = (uint8)SPI1->DR;
+
+        /* Inter-byte gap: let Slave ISR fire and preload next TX byte */
+        Spi_InterByteDelay();
     }
 
     /* Wait until not busy */
@@ -177,10 +190,8 @@ void SPI1_IRQHandler(void) {
             s_slaveRxReady = 1;
             s_slaveRxIdx   = 0;
             s_slaveTxIdx   = 0;
-            /* Re-preload first byte for next exchange */
-            SPI1->DR = s_slaveTxBuf[0];
-            s_slaveTxIdx = 1;
-            /* Signal main loop */
+            /* Don't preload here — NSS will go HIGH (deselect) soon
+             * which can wipe DR. Main loop re-preloads after processing. */
             g_spiRxCompleteFlag = 1;
         }
     }
