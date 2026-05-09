@@ -27,7 +27,7 @@
 /* Timing (milliseconds) */
 #define SPI_EXCHANGE_PERIOD_MS  50U
 #define TELEMETRY_PERIOD_MS     500U
-#define DOOR_OPEN_TIME_MS       3000U
+#define DOOR_OPEN_TIME_MS       1000U
 #define SPI_TIMEOUT_THRESHOLD   5U      /* consecutive misses */
 
 /* Motor PWM duty-cycle percentages */
