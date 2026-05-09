@@ -23,6 +23,15 @@ void Uart_Init(uint32 BaudRate);
 void Uart_SendDma(const uint8 *buf, uint16 len);
 
 /**
+ * @brief  Transmit a buffer byte-by-byte (blocking, no DMA).
+ *         Use this as a fallback when DMA is not available
+ *         (e.g. Proteus simulation).
+ * @param  buf  Pointer to data
+ * @param  len  Number of bytes to send
+ */
+void Uart_Send(const uint8 *buf, uint16 len);
+
+/**
  * @brief  Check if the previous DMA transfer is complete.
  * @return 1 = ready for new transfer, 0 = busy
  */

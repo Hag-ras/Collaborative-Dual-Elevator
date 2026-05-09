@@ -16,14 +16,11 @@ void Uart_Init(uint32 BaudRate) {
     USART2->CR3 = 0;
 
     /*
-     * BRR = fPCLK1 / BaudRate
-     * At 16 MHz, 9600 baud → BRR = 1667 (0x683)
-     * At 16 MHz, 115200 baud → BRR ≈ 139 (0x8B)
+     * BRR = fPCLK1 / BaudRate  (fixed-point, see RM0368 §19.3.4)
+     * At 16 MHz, 9600 baud → BRR ≈ 1667 (0x683)
+     * Round instead of truncate for accuracy.
      */
-    USART2->BRR = (uint16)(UART_PCLK1 / BaudRate);
-
-    /* Enable DMA for TX */
-    SET_BIT(USART2->CR3, USART_CR3_DMAT);
+    USART2->BRR = (uint16)((UART_PCLK1 + (BaudRate / 2U)) / BaudRate);
 
     /* Enable transmitter + USART */
     SET_BIT(USART2->CR1, USART_CR1_TE);
@@ -36,9 +33,22 @@ void Uart_SendDma(const uint8 *buf, uint16 len) {
     if (s_txBusy) return;
     s_txBusy = 1;
 
+    /* Enable DMA mode on USART2 */
+    SET_BIT(USART2->CR3, USART_CR3_DMAT);
+
     /* Configure DMA1 Stream6 Channel4 for USART2_TX */
     Dma_ConfigUartTx((uint32)&USART2->DR, (uint32)buf, len);
     Dma_Start();
+}
+
+void Uart_Send(const uint8 *buf, uint16 len) {
+    for (uint16 i = 0; i < len; i++) {
+        /* Wait until TXE (transmit data register empty) */
+        while (!READ_BIT(USART2->SR, USART_SR_TXE)) { /* spin */ }
+        USART2->DR = buf[i];
+    }
+    /* Wait until TC (transmission complete) */
+    while (!READ_BIT(USART2->SR, USART_SR_TC)) { /* spin */ }
 }
 
 uint8 Uart_IsTxReady(void) {
