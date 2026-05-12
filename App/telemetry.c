@@ -63,5 +63,5 @@ void Telemetry_Send(const ElevatorState_t *elevA, const ElevatorState_t *elevB) 
     s_txBuf[pos++] = '\r';
     s_txBuf[pos++] = '\n';
 
-    Uart_Send(s_txBuf, pos);
+    Uart_SendDma(s_txBuf, pos);
 }

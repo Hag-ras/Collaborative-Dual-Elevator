@@ -201,8 +201,8 @@ int main(void) {
   /* 8. Start periodic timers */
   /* TIM3: SPI exchange every 20ms  (PSC=15999 → 1kHz, ARR=19 → 20ms) */
   Timer_StartPeriodic(SPI_TIMER, 15999U, 19U, SpiTimerCallback);
-  /* TIM4: Telemetry every 100ms    (PSC=15999 → 1kHz, ARR=99 → 100ms) */
-  Timer_StartPeriodic(TELEMETRY_TIMER, 15999U, 99U, TelemetryTimerCallback);
+  /* TIM4: Telemetry every 500ms    (PSC=15999 → 1kHz, ARR=499 → 500ms) */
+  Timer_StartPeriodic(TELEMETRY_TIMER, 15999U, 499U, TelemetryTimerCallback);
 
   /* ============ SUPERLOOP ============ */
   while (1) {

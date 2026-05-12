@@ -102,6 +102,14 @@ static void DoorTimerCallback(void) {
     }
 }
 
+static ElevatorState_t *s_rampElev = (void *)0;
+
+static void RampTimerCallback(void) {
+    if (s_rampElev != (void *)0) {
+        s_rampElev->rampTimerActive = 0;
+    }
+}
+
 /* ================================================================== */
 /*  PUBLIC API                                                        */
 /* ================================================================== */
@@ -115,6 +123,8 @@ void ElevFsm_Init(ElevatorState_t *elev) {
     elev->cabinRequests  = 0;
     elev->emergencyStop  = 0;
     elev->doorTimerActive= 0;
+    elev->rampTimerActive= 0;
+    elev->stoppingAtFloor= 0;
     elev->floorArrived   = 0;
     elev->arrivedFloor   = 0;
     SetMotor(MOTOR_STOP);
@@ -127,6 +137,8 @@ void ElevFsm_Update(ElevatorState_t *elev) {
             SetMotor(MOTOR_STOP);
             elev->fsmState  = ELEV_EMERGENCY;
             elev->direction = DIR_NONE;
+            elev->rampTimerActive = 0;
+            elev->stoppingAtFloor = 0;
         }
         return;
     }
@@ -145,16 +157,27 @@ void ElevFsm_Update(ElevatorState_t *elev) {
 
         /* Check if we should stop at this floor */
         if (HasRequestAtFloor(elev, elev->currentFloor)) {
-            SetMotor(MOTOR_STOP);
+            SetMotor(MOTOR_SLOW);
             ClearFloorRequests(elev, elev->currentFloor);
-            elev->fsmState = ELEV_DOORS_OPEN;
+            elev->stoppingAtFloor = 1;
+            s_rampElev = elev;
+            elev->rampTimerActive = 1;
+            Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
+            return;
+        }
+    }
 
-            /* Start door timer using TIM5 (one-shot async) */
+    /* --- Process stopping ramp-down completion --- */
+    if (elev->stoppingAtFloor) {
+        if (!elev->rampTimerActive) {
+            SetMotor(MOTOR_STOP);
+            elev->stoppingAtFloor = 0;
+            elev->fsmState = ELEV_DOORS_OPEN;
             s_doorElev = elev;
             elev->doorTimerActive = 1;
             Timer_DelayMsAsync(TIMER5, DOOR_OPEN_TIME_MS, DoorTimerCallback);
-            return;
         }
+        return; /* Wait for ramp-down to finish */
     }
 
     /* --- State machine --- */
@@ -176,36 +199,55 @@ void ElevFsm_Update(ElevatorState_t *elev) {
         } else if (target > elev->currentFloor) {
             elev->direction = DIR_UP;
             elev->fsmState  = ELEV_MOVING_UP;
-            SetMotor(MOTOR_FULL);
+            SetMotor(MOTOR_SLOW);
+            s_rampElev = elev;
+            elev->rampTimerActive = 1;
+            Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
         } else {
             elev->direction = DIR_DOWN;
             elev->fsmState  = ELEV_MOVING_DOWN;
-            SetMotor(MOTOR_FULL);
+            SetMotor(MOTOR_SLOW);
+            s_rampElev = elev;
+            elev->rampTimerActive = 1;
+            Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
         }
         break;
     }
 
     case ELEV_MOVING_UP: {
+        if (!elev->rampTimerActive && !elev->stoppingAtFloor) {
+            SetMotor(MOTOR_FULL); /* Ramp up complete */
+        }
         if (!HasRequestAbove(elev) && !HasRequestAtFloor(elev, elev->currentFloor)) {
             /* No more requests in this direction */
             if (HasRequestBelow(elev)) {
                 elev->direction = DIR_DOWN;
                 elev->fsmState  = ELEV_MOVING_DOWN;
+                SetMotor(MOTOR_SLOW);
+                s_rampElev = elev;
+                elev->rampTimerActive = 1;
+                Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
             } else {
                 SetMotor(MOTOR_STOP);
                 elev->direction = DIR_NONE;
                 elev->fsmState  = ELEV_IDLE;
             }
         }
-        /* Motor remains at FULL — floor arrival is detected via position sensor ISR */
         break;
     }
 
     case ELEV_MOVING_DOWN: {
+        if (!elev->rampTimerActive && !elev->stoppingAtFloor) {
+            SetMotor(MOTOR_FULL); /* Ramp up complete */
+        }
         if (!HasRequestBelow(elev) && !HasRequestAtFloor(elev, elev->currentFloor)) {
             if (HasRequestAbove(elev)) {
                 elev->direction = DIR_UP;
                 elev->fsmState  = ELEV_MOVING_UP;
+                SetMotor(MOTOR_SLOW);
+                s_rampElev = elev;
+                elev->rampTimerActive = 1;
+                Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
             } else {
                 SetMotor(MOTOR_STOP);
                 elev->direction = DIR_NONE;
@@ -224,11 +266,17 @@ void ElevFsm_Update(ElevatorState_t *elev) {
                 if (target != 0xFF && target > elev->currentFloor) {
                     elev->direction = DIR_UP;
                     elev->fsmState  = ELEV_MOVING_UP;
-                    SetMotor(MOTOR_FULL);
+                    SetMotor(MOTOR_SLOW);
+                    s_rampElev = elev;
+                    elev->rampTimerActive = 1;
+                    Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
                 } else if (target != 0xFF && target < elev->currentFloor) {
                     elev->direction = DIR_DOWN;
                     elev->fsmState  = ELEV_MOVING_DOWN;
-                    SetMotor(MOTOR_FULL);
+                    SetMotor(MOTOR_SLOW);
+                    s_rampElev = elev;
+                    elev->rampTimerActive = 1;
+                    Timer_DelayMsAsync(TIMER5, 400U, RampTimerCallback);
                 } else {
                     elev->direction = DIR_NONE;
                     elev->fsmState  = ELEV_IDLE;

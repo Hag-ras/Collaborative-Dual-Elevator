@@ -87,6 +87,8 @@ typedef struct {
     volatile uint8  cabinRequests;      /* Bitmask from cabin buttons*/
     volatile uint8  emergencyStop;      /* 1 = active                */
     volatile uint8  doorTimerActive;    /* 1 = door timer running    */
+    volatile uint8  rampTimerActive;    /* 1 = ramp timer running    */
+    volatile uint8  stoppingAtFloor;    /* 1 = slowing down          */
     volatile uint8  floorArrived;       /* Flag: new floor detected  */
     volatile uint8  arrivedFloor;       /* Which floor was detected  */
 } ElevatorState_t;
